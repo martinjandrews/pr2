@@ -70,7 +70,7 @@ end
 PLACEHOLDER_NAMES = %w[BYE TBD].to_set
 
 def clean_name(name)
-  name = name.gsub(/\s*\([A-Z]{2,3}\)\s*$/, '')
+  name = name.gsub(/\s*\([A-Z]{0,3}\)\s*$/, '')
   ALIASES.fetch(name, name)
 end
 
