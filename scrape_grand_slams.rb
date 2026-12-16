@@ -262,16 +262,12 @@ def placings_from_double_elim(matches, html, feeds_winner)
 
   placings = []
 
-  # Finals: winner = 1st, loser = 2nd from the terminal finals match.
+  # Finals: the finals section is itself a single-elimination bracket (often
+  # seeded with survivors of the main/repechage stage, and sometimes larger
+  # than a single match), so trace it the same way a standalone knockout
+  # bracket would be rather than assuming only one terminal match exists.
   finals_matches = matches.select { |code, _| finals_codes.include?(code) }
-  terminal_finals = finals_matches.select { |code, _|
-    w = feeds_winner[code]
-    w.nil? || !finals_matches.key?(w)
-  }
-  terminal_finals.each_value do |m|
-    placings << [1, m[:winner]] if m[:winner] && !PLACEHOLDER_NAMES.include?(m[:winner])
-    placings << [2, m[:loser]]  if m[:loser]  && !PLACEHOLDER_NAMES.include?(m[:loser])
-  end
+  placings.concat(placings_from_matches(finals_matches, feeds_winner: feeds_winner))
 
   # Repechage: group matches by draw_id.
   rep_by_draw = Hash.new { |h, k| h[k] = [] }
