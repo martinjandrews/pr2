@@ -243,9 +243,6 @@ class MergeDuplicatePlayerCandidates2 < ActiveRecord::Migration[7.2]
       # -> Len Stein  <-  Lenny Stein
       merge_all(['Lenny Stein'], into: 'Len Stein')
 
-      # -> Adam Farrell  <-  ADAM FARRELL
-      merge_all(['ADAM FARRELL'], into: 'Adam Farrell')
-
       # -> Bradley Joyes  <-  Brad Joyes
       merge_all(['Brad Joyes'], into: 'Bradley Joyes')
 
