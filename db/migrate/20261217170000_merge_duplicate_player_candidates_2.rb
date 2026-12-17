@@ -97,9 +97,6 @@ class MergeDuplicatePlayerCandidates2 < ActiveRecord::Migration[7.2]
       # -> Daniel Dickson (#901)  <-  Dan Dickson (#1121)
       merge_all([1121], into: 901)
 
-      # -> Aaron Hall (#902)  <-  AARON HALL (#1083)
-      merge_all([1083], into: 902)
-
       # -> Kerrie Mengede (#1060)  <-  Kerry Mengede (#1113)
       merge_all([1113], into: 1060)
 
