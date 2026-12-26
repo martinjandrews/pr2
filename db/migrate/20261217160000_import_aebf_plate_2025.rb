@@ -42,7 +42,7 @@ class ImportAebfPlate2025 < ActiveRecord::Migration[7.2]
   class Placing < ActiveRecord::Base; belongs_to :edition; belongs_to :player; end
 
   def up
-    Edition.import('results/aebf_plate_2025.csv', 'AEBF Plate', 2025, '2025-11-13', '2025-11-18', 4)
+    Edition.import('results/ranking/aebf_plate_2025.csv', 'AEBF Plate', 2025, '2025-11-13', '2025-11-18', 4)
   end
 
   def down

@@ -42,7 +42,7 @@ class ImportMtIsaOpen2026 < ActiveRecord::Migration[7.2]
   class Placing < ActiveRecord::Base; belongs_to :edition; belongs_to :player; end
 
   def up
-    Edition.import('results/mt_isa_open_2026.csv', 'Mt Isa Open', 2026, '2026-10-10', '2026-10-11', 4)
+    Edition.import('results/ranking/mt_isa_open_2026.csv', 'Mt Isa Open', 2026, '2026-10-10', '2026-10-11', 4)
   end
 
   def down

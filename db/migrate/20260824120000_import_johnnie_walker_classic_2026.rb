@@ -42,7 +42,7 @@ class ImportJohnnieWalkerClassic2026 < ActiveRecord::Migration[7.2]
   class Placing < ActiveRecord::Base; belongs_to :edition; belongs_to :player; end
 
   def up
-    Edition.import('results/johnnie_walker_classic_2026.csv', 'Johnnie Walker Classic', 2026, '2026-08-23', '2026-08-23', 4)
+    Edition.import('results/ranking/johnnie_walker_classic_2026.csv', 'Johnnie Walker Classic', 2026, '2026-08-23', '2026-08-23', 4)
   end
 
   def down

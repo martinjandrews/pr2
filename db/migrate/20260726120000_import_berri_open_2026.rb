@@ -43,7 +43,7 @@ class ImportBerriOpen2026 < ActiveRecord::Migration[7.2]
 
   def up
     # Berri Open
-    Edition.import('results/berri_open_2026.csv', 'Berri Open', 2026, '2026-07-18', '2026-07-19', 3)
+    Edition.import('results/ranking/berri_open_2026.csv', 'Berri Open', 2026, '2026-07-18', '2026-07-19', 3)
   end
 
   def down

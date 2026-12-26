@@ -42,7 +42,7 @@ class ImportReadysXmasCup2026 < ActiveRecord::Migration[7.2]
   class Placing < ActiveRecord::Base; belongs_to :edition; belongs_to :player; end
 
   def up
-    Edition.import('results/readys_xmas_cup_2026.csv', 'Ready\'s Xmas Cup', 2026, '2026-12-13', '2026-12-13', 4)
+    Edition.import('results/ranking/readys_xmas_cup_2026.csv', 'Ready\'s Xmas Cup', 2026, '2026-12-13', '2026-12-13', 4)
   end
 
   def down

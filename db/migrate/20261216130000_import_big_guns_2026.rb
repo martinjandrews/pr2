@@ -42,7 +42,7 @@ class ImportBigGuns2026 < ActiveRecord::Migration[7.2]
   class Placing < ActiveRecord::Base; belongs_to :edition; belongs_to :player; end
 
   def up
-    Edition.import('results/big_guns_2026.csv', 'Big Guns', 2026, '2026-11-24', '2026-11-26', 1)
+    Edition.import('results/ranking/big_guns_2026.csv', 'Big Guns', 2026, '2026-11-24', '2026-11-26', 1)
   end
 
   def down
