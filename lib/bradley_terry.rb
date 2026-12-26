@@ -44,7 +44,10 @@ module BradleyTerry
     1.0 / (1.0 + 10.0**(-(rating_i - rating_j) / scale))
   end
 
-  # frame_rows: array of [player_a_id, player_b_id, winner_id], one per frame.
+  # frame_rows: array of [player_a_id, player_b_id, winner_id] or
+  # [player_a_id, player_b_id, winner_id, weight], one per frame. The weight
+  # (default 1.0) scales how much the frame counts in the fit, e.g. for time
+  # decay. games_played still counts every frame once.
   def self.fit_ratings(
     frame_rows,
     baseline: 500.0,
@@ -63,12 +66,13 @@ module BradleyTerry
     games_played = player_ids.each_with_object({}) { |pid, h| h[pid] = 0 }
 
     # Every frame between the same (a, b) pair has the same win probability,
-    # so frames are grouped by pair: [frames played, frames a won].
-    pair_counts = Hash.new { |h, k| h[k] = [0, 0] }
-    frame_rows.each do |a_id, b_id, winner_id|
+    # so frames are grouped by pair: [weighted frames played, weighted frames a won].
+    pair_counts = Hash.new { |h, k| h[k] = [0.0, 0.0] }
+    frame_rows.each do |a_id, b_id, winner_id, weight|
+      weight ||= 1.0
       counts = pair_counts[[idx_of[a_id], idx_of[b_id]]]
-      counts[0] += 1
-      counts[1] += 1 if winner_id == a_id
+      counts[0] += weight
+      counts[1] += weight if winner_id == a_id
       games_played[a_id] += 1
       games_played[b_id] += 1
     end
