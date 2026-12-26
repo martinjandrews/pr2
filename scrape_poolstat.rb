@@ -14,10 +14,15 @@
 # The output filename defaults to the URL slug (e.g. 2026_kings_cup.csv).
 #
 # Usage (single):   ruby scrape_poolstat.rb <matches-url> [output.csv]
-# Usage (bulk):     ruby scrape_poolstat.rb --file <urls.txt>
+# Usage (bulk):     ruby scrape_poolstat.rb --file <urls.csv>
 #
-# The URL file should contain one matches URL per line; blank lines and lines
-# starting with # are ignored. Each URL writes its own slug-named output file.
+# The URL file is a CSV with url,output_prefix columns (see urls-grand-slams.csv
+# and urls-ratings-other.csv); blank lines and lines starting with # are
+# ignored. Rows sharing an output_prefix (e.g. a main draw and its finals) are
+# combined into one <output_prefix>.csv. If that file already exists anywhere
+# under results/rating (e.g. in grand-slam/ or others/) it is rewritten in
+# place; otherwise it is created in results/rating. An older "output" column
+# holding a full filename is still accepted.
 
 require 'net/http'
 require 'uri'
@@ -37,6 +42,16 @@ def supported_url?(url)
   SUPPORTED_SEGMENTS.any? { |seg| url.include?(seg) }
 end
 
+# Where to write <name>: an existing file of that name under RESULTS_DIR (in any
+# subfolder) is updated in place; otherwise it goes in RESULTS_DIR itself.
+def output_path_for(name)
+  return File.join(RESULTS_DIR, name) if name.include?('/')
+
+  existing = Dir.glob(File.join(RESULTS_DIR, '**', name))
+  abort "More than one existing #{name} under #{RESULTS_DIR}: #{existing.join(', ')}" if existing.size > 1
+  existing.first || File.join(RESULTS_DIR, name)
+end
+
 if ARGV.include?('--file')
   file_arg = ARGV[ARGV.index('--file') + 1]
   abort USAGE unless file_arg
@@ -52,9 +67,10 @@ if ARGV.include?('--file')
   urls_with_outputs = rows.filter_map do |row|
     url    = row['url']&.strip
     next if url.nil? || url.empty?
-    output = row['output']&.strip
-    filename = output && !output.empty? ? output : "#{url.split('/').last.tr('-', '_')}.csv"
-    [url, File.join(RESULTS_DIR, filename)]
+    name = (row['output_prefix'] || row['output'])&.strip
+    name = url.split('/').last.tr('-', '_') if name.nil? || name.empty?
+    name += '.csv' unless name.end_with?('.csv')
+    [url, output_path_for(name)]
   end
 else
   abort USAGE unless ARGV[0]
@@ -287,20 +303,28 @@ end
 
 # ---------------------------------------------------------------------------- per-URL processing
 
-urls_with_outputs.each do |url, output|
+urls_with_outputs.each do |url, _|
   abort "Expected a URL containing #{SUPPORTED_SEGMENTS.join(' or ')}: #{url}" unless supported_url?(url)
+end
 
+# URLs sharing an output (e.g. a main draw and its finals) go into one file.
+urls_with_outputs.group_by(&:last).each do |output, url_pairs|
   puts "\n#{output}"
-  puts "  Fetching: #{url}"
-  rows = scrape(url)
-  if rows.empty?
-    warn "  No match scores — ignoring"
-    next
-  end
-  puts "  #{rows.size} matches found"
+  rows = []
 
-  # /matches/ pages have a companion /finals/ page; /knockout/ pages do not.
-  if url.include?('/matches/')
+  url_pairs.each do |url, _|
+    puts "  Fetching: #{url}"
+    url_rows = scrape(url)
+    if url_rows.empty?
+      warn "  No match scores — ignoring"
+      next
+    end
+    puts "  #{url_rows.size} matches found"
+    rows += url_rows
+
+    # /matches/ pages have a companion /finals/ page; /knockout/ pages do not.
+    next unless url.include?('/matches/')
+
     finals_url = url.sub('/matches/', '/finals/')
     puts "  Fetching finals: #{finals_url}"
     finals_rows = scrape(finals_url, silent: true)
@@ -309,6 +333,8 @@ urls_with_outputs.each do |url, output|
       rows += finals_rows
     end
   end
+
+  next if rows.empty?
 
   CSV.open(output, 'w') do |csv|
     csv << %w[date player_a player_b score_a score_b]

@@ -1,0 +1,24 @@
+# Pool competition URLs for scraping.
+# Format: url,output_prefix
+# Finals pages are fetched automatically for /matches/ URLs.
+# Blank lines and lines starting with # are ignored.
+# Rows sharing the same output_prefix have their matches combined into one
+# output file instead of overwriting.
+url,output_prefix
+
+##################################################
+# Events not in the rankings
+# (ranked events are listed in urls-grand-slams.csv)
+##################################################
+
+# AEBF Teams
+https://www.poolstat.net.au/AEBF/matches/4631/2023-australian-teams-open-grade,aebf_teams_2023
+https://www.poolstat.net.au/AEBF/matches/5770/2024-australian-teams-open-grade,aebf_teams_2024
+https://www.poolstat.net.au/AEBF/matches/7341/2025-australian-teams-open-grade,aebf_teams_2025
+https://www.poolstat.net.au/aebf/matches/8999/2026-australian-teams-open-grade,aebf_teams_2026
+
+# Slate Intermediate
+https://www.poolstat.net.au/SLATE/knockout/5461/2024-slate-intermediate-pool-championship,slate_intermediate_2024
+https://www.poolstat.net.au/slate/knockout/6746/2025-slate-intermediate-pool-championship,slate_intermediate_2025
+https://www.poolstat.net.au/SLATE/knockout/8373/2026-slate-intermediate-pool-championship,slate_intermediate_2026
+https://www.poolstat.net.au/SLATE/knockout/8384/2026-slate-intermediate-finals,slate_intermediate_2026
