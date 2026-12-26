@@ -14,13 +14,22 @@
 #   P = 1 / (1 + 10^(-(R_i - R_j)/S)),   S = 100 / log10(2) ~= 332.19
 #
 # Fitting is done via Newton-Raphson (IRLS) with L2 ridge regularization.
-# All matrix operations use plain Ruby arrays so there are no gem dependencies.
+# Matrix work uses Numo::NArray, with LAPACK (via numo-linalg-alt) for the
+# linear solve and the inverse used for uncertainty.
+
+begin
+  require 'numo/narray'
+  require 'numo/linalg'
+rescue LoadError
+  abort "The rating solver needs the numo-narray-alt and numo-linalg-alt gems.\n" \
+        "Install them with: bundle config set --local with rating && bundle install\n" \
+        "then run scripts with bundle exec."
+end
 
 module BradleyTerry
   SCALE_S = 100.0 / Math.log10(2.0)  # ~= 332.1928
   LN10    = Math.log(10.0)
 
-  FrameObservation = Struct.new(:a_idx, :b_idx, :a_won)
   FitResult        = Struct.new(:ratings, :rating_deviation, :games_played)
 
   def self.rating_to_theta(rating, baseline, scale = SCALE_S)
@@ -51,77 +60,81 @@ module BradleyTerry
     idx_of     = player_ids.each_with_index.to_h
     n          = player_ids.size
 
-    obs          = []
     games_played = player_ids.each_with_object({}) { |pid, h| h[pid] = 0 }
 
+    # Every frame between the same (a, b) pair has the same win probability,
+    # so frames are grouped by pair: [frames played, frames a won].
+    pair_counts = Hash.new { |h, k| h[k] = [0, 0] }
     frame_rows.each do |a_id, b_id, winner_id|
-      a_won = winner_id == a_id ? 1 : 0
-      obs << FrameObservation.new(idx_of[a_id], idx_of[b_id], a_won)
+      counts = pair_counts[[idx_of[a_id], idx_of[b_id]]]
+      counts[0] += 1
+      counts[1] += 1 if winner_id == a_id
       games_played[a_id] += 1
       games_played[b_id] += 1
     end
 
-    reg   = Array.new(n, ridge_lambda)
-    beta  = Array.new(n, 0.0)
-    h_mat = Array.new(n) { Array.new(n, 0.0) }
+    pairs  = pair_counts.keys
+    a_idx  = Numo::Int32.cast(pairs.map(&:first))
+    b_idx  = Numo::Int32.cast(pairs.map(&:last))
+    played = Numo::DFloat.cast(pair_counts.values.map(&:first))
+    a_wins = Numo::DFloat.cast(pair_counts.values.map(&:last))
 
-    # Each frame has exactly two non-zero entries in X (+1 for a, -1 for b),
-    # so we update grad and H directly from observation pairs — O(m) per
-    # iteration instead of the O(m·n²) dense loop.
+    # Flat (row * n + col) positions of each pair's four Hessian entries,
+    # used to scatter-add the pair weights into the n x n matrix.
+    diag_aa = a_idx * (n + 1)
+    diag_bb = b_idx * (n + 1)
+    off_ab  = a_idx * n + b_idx
+    off_ba  = b_idx * n + a_idx
+    diag    = Numo::Int32.new(n).seq * (n + 1)
+    h_pos   = diag_aa.concatenate(diag_bb).concatenate(off_ab).concatenate(off_ba).concatenate(diag)
+
+    # The Hessian is negative definite, so we work with its negation
+    # (positive definite: a weighted graph Laplacian plus the ridge term) and
+    # solve with a Cholesky factorization.
+    ridge  = Numo::DFloat.new(n).fill(ridge_lambda)
+    beta   = Numo::DFloat.zeros(n)
+    neg_h  = nil
+
     max_iter.times do
-      grad  = Array.new(n, 0.0)
-      h_mat = Array.new(n) { Array.new(n, 0.0) }
+      eta = beta[a_idx] - beta[b_idx]
+      p_k = sigmoid(eta)
+      w   = played * clamp_min(p_k * (1.0 - p_k), 1e-6)
+      r   = a_wins - played * p_k
 
-      obs.each do |o|
-        eta = beta[o.a_idx] - beta[o.b_idx]
-        p_k = sigmoid(eta)
-        w_k = [p_k * (1.0 - p_k), 1e-6].max
-        r   = o.a_won - p_k
+      grad = a_idx.bincount(r, minlength: n) - b_idx.bincount(r, minlength: n) - ridge * beta
 
-        grad[o.a_idx] += r
-        grad[o.b_idx] -= r
+      h_weights = w.concatenate(w).concatenate(-w).concatenate(-w).concatenate(ridge)
+      neg_h     = h_pos.bincount(h_weights, minlength: n * n).reshape(n, n)
 
-        h_mat[o.a_idx][o.a_idx] -= w_k
-        h_mat[o.a_idx][o.b_idx] += w_k
-        h_mat[o.b_idx][o.a_idx] += w_k
-        h_mat[o.b_idx][o.b_idx] -= w_k
+      begin
+        step = Numo::Linalg.cho_solve(Numo::Linalg.cho_fact(neg_h), grad)
+      rescue StandardError
+        break
       end
 
-      n.times do |j|
-        grad[j]      -= reg[j] * beta[j]
-        h_mat[j][j]  -= reg[j]
-      end
-
-      step = mat_solve(h_mat, grad)
-      break if step.nil?
-
-      beta_new  = beta.zip(step).map { |b, s| b - s }
-      converged = beta_new.zip(beta).map { |a, b| (a - b).abs }.max < tol
+      beta_new  = beta + step
+      converged = (beta_new - beta).abs.max < tol
       beta      = beta_new
       break if converged
     end
 
     # Centre thetas so mean sits at 0 → ratings centred on baseline.
-    mean_theta = beta.sum / n
-    thetas     = beta.map { |t| t - mean_theta }
+    thetas = (beta - beta.mean).to_a
 
     ratings = {}
     player_ids.each { |pid| ratings[pid] = theta_to_rating(thetas[idx_of[pid]], baseline, scale) }
 
-    # Approximate per-player standard error from diagonal of inverse Hessian.
-    # Skipped when compute_uncertainty: false — mat_inv is O(n³) and slow for
-    # large player pools.
+    # Approximate per-player standard error from the diagonal of the inverse
+    # of the negated Hessian (the covariance of the fitted thetas).
     rating_deviation = {}
     if compute_uncertainty
       begin
-        neg_h = h_mat.map { |row| row.map { |v| -v } }
-        cov   = mat_inv(neg_h)
+        cov_diag = Numo::Linalg.cho_inv(Numo::Linalg.cho_fact(neg_h)).diagonal.to_a
         player_ids.each do |pid|
-          i = idx_of[pid]
-          se_theta = Math.sqrt([cov[i][i], 0.0].max)
+          se_theta = Math.sqrt([cov_diag[idx_of[pid]], 0.0].max)
           rating_deviation[pid] = se_theta * scale / LN10
         end
-      rescue
+      rescue StandardError
         player_ids.each { |pid| rating_deviation[pid] = Float::NAN }
       end
     end
@@ -129,70 +142,13 @@ module BradleyTerry
     FitResult.new(ratings, rating_deviation, games_played)
   end
 
-  # --- matrix helpers (pure Ruby, no deps) ---
-
-  def self.dot(a, b)
-    a.zip(b).sum { |ai, bi| ai * bi }
-  end
+  # --- vector helpers ---
 
   def self.sigmoid(z)
-    1.0 / (1.0 + Math.exp(-z.clamp(-500.0, 500.0)))
+    1.0 / (1.0 + Numo::NMath.exp(-z.clip(-500.0, 500.0)))
   end
 
-  # Solve A*x = b via Gaussian elimination with partial pivoting.
-  # Returns x, or nil if the matrix is singular.
-  def self.mat_solve(a_orig, b_orig)
-    sz = b_orig.size
-    a  = a_orig.map(&:dup)
-    b  = b_orig.dup
-
-    sz.times do |col|
-      max_row = (col...sz).max_by { |r| a[r][col].abs }
-      a[col], a[max_row] = a[max_row], a[col]
-      b[col], b[max_row] = b[max_row], b[col]
-
-      pivot = a[col][col]
-      return nil if pivot.abs < 1e-14
-
-      (col + 1...sz).each do |row|
-        factor = a[row][col] / pivot
-        sz.times { |j| a[row][j] -= factor * a[col][j] }
-        b[row] -= factor * b[col]
-      end
-    end
-
-    x = Array.new(sz, 0.0)
-    (sz - 1).downto(0) do |i|
-      x[i] = b[i]
-      (i + 1...sz).each { |j| x[i] -= a[i][j] * x[j] }
-      x[i] /= a[i][i]
-    end
-    x
-  end
-
-  # Invert a square matrix via Gauss-Jordan elimination on the augmented matrix.
-  # Raises on singular input.
-  def self.mat_inv(a_orig)
-    sz = a_orig.size
-    a  = a_orig.map { |row| row.dup + Array.new(sz, 0.0) }
-    sz.times { |i| a[i][sz + i] = 1.0 }
-
-    sz.times do |col|
-      max_row = (col...sz).max_by { |r| a[r][col].abs }
-      a[col], a[max_row] = a[max_row], a[col]
-
-      pivot = a[col][col]
-      raise "Singular matrix" if pivot.abs < 1e-14
-
-      (2 * sz).times { |j| a[col][j] /= pivot }
-
-      sz.times do |row|
-        next if row == col
-        factor = a[row][col]
-        (2 * sz).times { |j| a[row][j] -= factor * a[col][j] }
-      end
-    end
-
-    sz.times.map { |i| a[i][sz, sz] }
+  def self.clamp_min(v, min)
+    v.clip(min, Float::INFINITY)
   end
 end
