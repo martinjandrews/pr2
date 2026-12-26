@@ -26,14 +26,11 @@ RESULTS_DIR = File.join(SCRIPT_DIR, 'results', 'ranking')
 DEFAULT_URL_FILE = File.join(SCRIPT_DIR, 'urls-grand-slams.csv')
 FileUtils.mkdir_p(RESULTS_DIR)
 
-ALIASES_FILE = File.join(SCRIPT_DIR, 'aliases.csv')
-ALIASES = if File.exist?(ALIASES_FILE)
-  CSV.read(ALIASES_FILE, headers: true).each_with_object({}) do |row, h|
-    h[row['alias']] = row['canonical']
-  end
-else
-  {}
-end
+require_relative 'lib/aliases'
+
+# Global aliases are applied as names are scraped; aliases for a single event
+# (see lib/aliases.rb) are applied when that event's output file is written.
+ALIASES = Aliases.load(File.join(SCRIPT_DIR, 'aliases.csv'))
 
 USAGE = "Usage: ruby scrape_grand_slams.rb [--file <urls.csv>]\n" \
         "       ruby scrape_grand_slams.rb <url> [output.csv]\n" \
@@ -71,7 +68,7 @@ PLACEHOLDER_NAMES = %w[BYE TBD].to_set
 
 def clean_name(name)
   name = name.gsub(/\s*\([A-Z]{0,3}\)\s*$/, '')
-  ALIASES.fetch(name, name)
+  ALIASES.resolve(name)
 end
 
 # Parses the bracket feeds from the embedded dataDraws JSON blob.
@@ -531,9 +528,10 @@ end
 urls_by_output.each do |output, urls|
   puts "\n#{output}"
 
+  event = File.basename(output, '.csv')
   combined = urls.flat_map do |url|
     puts "  Fetching: #{url}"
-    scrape_placings(url)
+    scrape_placings(url).map { |pos, player| [pos, ALIASES.resolve_for_event(player, event)] }
   end
 
   if combined.empty?
