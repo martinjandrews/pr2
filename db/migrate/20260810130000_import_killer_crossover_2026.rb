@@ -42,7 +42,7 @@ class ImportKillerCrossover2026 < ActiveRecord::Migration[7.2]
   class Placing < ActiveRecord::Base; belongs_to :edition; belongs_to :player; end
 
   def up
-    Edition.import('results/killer_crossover_2026.csv', 'Killer Crossover', 2026, '2026-08-07', '2026-08-09', 2)
+    Edition.import('results/ranking/killer_crossover_2026.csv', 'Killer Crossover', 2026, '2026-08-07', '2026-08-09', 2)
   end
 
   def down

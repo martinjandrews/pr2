@@ -22,7 +22,7 @@ require 'json'
 require 'set'
 
 SCRIPT_DIR  = __dir__
-RESULTS_DIR = File.join(SCRIPT_DIR, 'results')
+RESULTS_DIR = File.join(SCRIPT_DIR, 'results', 'ranking')
 DEFAULT_URL_FILE = File.join(SCRIPT_DIR, 'urls-grand-slams.csv')
 FileUtils.mkdir_p(RESULTS_DIR)
 
