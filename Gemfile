@@ -26,3 +26,12 @@ end
 group :development do
   gem 'web-console', '~> 4.2'
 end
+
+# Matrix maths for the Bradley-Terry rating scripts (load_matches.rb).
+# Optional so production installs skip it; enable locally with:
+#   bundle config set --local with rating
+group :rating, optional: true do
+  gem 'csv'
+  gem 'numo-narray-alt'
+  gem 'numo-linalg-alt'
+end

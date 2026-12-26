@@ -1,8 +1,9 @@
 #!/usr/bin/env ruby
 # Usage: ruby load_matches.rb matches.csv [matches2.csv ...] [--save ratings.json] [--fast] [--minimum-race N]
-# --fast skips uncertainty (+/-) calculation, much quicker for large datasets
+# --fast skips uncertainty (+/-) calculation
 # --minimum-race N only includes files whose first match has a winning score >= N
 
+require 'bundler/setup'
 require 'csv'
 require_relative 'lib/rating_engine'
 
