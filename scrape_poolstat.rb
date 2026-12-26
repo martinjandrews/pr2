@@ -71,7 +71,9 @@ def fetch_html(url, silent: false)
     warn "  HTTP #{response.code} from #{url} — skipping" unless silent
     return nil
   end
-  response.body
+  # Net::HTTP returns the body as raw bytes; poolstat pages are UTF-8, and
+  # names with characters like ’ break the CSV write without this.
+  response.body.force_encoding(Encoding::UTF_8).scrub
 rescue => e
   warn "  Error fetching #{url}: #{e.message} — skipping" unless silent
   nil
@@ -275,6 +277,14 @@ def scrape(url, silent: false)
   end
 end
 
+# Some events (e.g. the AEBF nationals) tag players with their state or region,
+# like "Cale Barrett (TAS)" or "Jack Whelan ()", and some mark seeds with a
+# trailing asterisk ("Chris Beagley*"). Drop both so each player keeps one
+# name across events.
+def clean_name(name)
+  name.sub(/\s*\([A-Z]{0,4}\)\s*\z/, '').sub(/\s*\*+\s*\z/, '').strip
+end
+
 # ---------------------------------------------------------------------------- per-URL processing
 
 urls_with_outputs.each do |url, output|
@@ -302,7 +312,7 @@ urls_with_outputs.each do |url, output|
 
   CSV.open(output, 'w') do |csv|
     csv << %w[date player_a player_b score_a score_b]
-    rows.each { |row| csv << row }
+    rows.each { |date, home, away, home_score, away_score| csv << [date, clean_name(home), clean_name(away), home_score, away_score] }
   end
   puts "  Wrote #{rows.size} matches to #{output}"
 end
