@@ -1,5 +1,6 @@
 #!/usr/bin/env ruby
-# Usage: ruby load_matches.rb matches.csv [matches2.csv ...] [--save ratings.json] [--fast] [--minimum-race N] [--half-life DAYS | --no-decay]
+# Usage: ruby load_matches.rb matches.csv [matches2.csv ...] [--save ratings.json] [--csv ratings.csv] [--fast] [--minimum-race N] [--half-life DAYS | --no-decay]
+# --csv PATH writes each player's name, rating, +/- and games to a CSV file
 # --fast skips uncertainty (+/-) calculation
 # --minimum-race N only includes files whose first match has a winning score >= N
 # --half-life DAYS weights matches by age: one DAYS older than the latest match
@@ -12,6 +13,7 @@ require_relative 'lib/rating_engine'
 require_relative 'lib/aliases'
 
 save_path    = ARGV[ARGV.index('--save') + 1] if ARGV.include?('--save')
+csv_out_path = ARGV[ARGV.index('--csv') + 1] if ARGV.include?('--csv')
 fast_mode    = ARGV.include?('--fast')
 min_race     = ARGV.include?('--minimum-race') ? ARGV[ARGV.index('--minimum-race') + 1].to_i : nil
 DEFAULT_HALF_LIFE_DAYS = 730.0 # 2 years
@@ -24,10 +26,10 @@ half_life    = if ARGV.include?('--half-life')
                end
 csv_paths    = ARGV.each_with_index
                    .reject { |a, _| a.start_with?('--') }
-                   .reject { |_, i| i > 0 && %w[--save --minimum-race --half-life].include?(ARGV[i - 1]) }
+                   .reject { |_, i| i > 0 && %w[--save --csv --minimum-race --half-life].include?(ARGV[i - 1]) }
                    .map(&:first)
 
-abort "Usage: ruby load_matches.rb matches.csv [--save ratings.json] [--minimum-race N] [--half-life DAYS | --no-decay]" if csv_paths.empty?
+abort "Usage: ruby load_matches.rb matches.csv [--save ratings.json] [--csv ratings.csv] [--minimum-race N] [--half-life DAYS | --no-decay]" if csv_paths.empty?
 abort "Use either --half-life or --no-decay, not both" if no_decay && ARGV.include?('--half-life')
 abort "--half-life needs a positive number of days" if ARGV.include?('--half-life') && !half_life&.positive?
 csv_paths.each { |p| abort "File not found: #{p}" unless File.exist?(p) }
@@ -127,4 +129,15 @@ engine.print_ratings
 if save_path
   engine.save(save_path)
   puts "\nSaved to #{save_path}"
+end
+
+if csv_out_path
+  CSV.open(csv_out_path, 'w') do |csv|
+    csv << %w[name rating rating_deviation games_played]
+    engine.leaderboard.each do |p|
+      deviation = p.rating_deviation.nan? ? nil : p.rating_deviation.round(1) if p.rating_deviation
+      csv << [p.name, p.rating.round(1), deviation, p.games_played]
+    end
+  end
+  puts "\nWrote ratings to #{csv_out_path}"
 end
