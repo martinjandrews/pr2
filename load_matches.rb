@@ -1,7 +1,9 @@
 #!/usr/bin/env ruby
-# Usage: ruby load_matches.rb matches.csv [matches2.csv ...] [--save ratings.json] [--fast] [--minimum-race N]
+# Usage: ruby load_matches.rb matches.csv [matches2.csv ...] [--save ratings.json] [--fast] [--minimum-race N] [--half-life DAYS]
 # --fast skips uncertainty (+/-) calculation
 # --minimum-race N only includes files whose first match has a winning score >= N
+# --half-life DAYS weights matches by age: one DAYS older than the latest match
+#   counts half as much, one 2*DAYS older a quarter, and so on
 
 require 'bundler/setup'
 require 'csv'
@@ -10,12 +12,14 @@ require_relative 'lib/rating_engine'
 save_path    = ARGV[ARGV.index('--save') + 1] if ARGV.include?('--save')
 fast_mode    = ARGV.include?('--fast')
 min_race     = ARGV.include?('--minimum-race') ? ARGV[ARGV.index('--minimum-race') + 1].to_i : nil
+half_life    = ARGV.include?('--half-life') ? Float(ARGV[ARGV.index('--half-life') + 1], exception: false) : nil
 csv_paths    = ARGV.each_with_index
                    .reject { |a, _| a.start_with?('--') }
-                   .reject { |_, i| i > 0 && (ARGV[i - 1] == '--save' || ARGV[i - 1] == '--minimum-race') }
+                   .reject { |_, i| i > 0 && %w[--save --minimum-race --half-life].include?(ARGV[i - 1]) }
                    .map(&:first)
 
-abort "Usage: ruby load_matches.rb matches.csv [--save ratings.json] [--minimum-race N]" if csv_paths.empty?
+abort "Usage: ruby load_matches.rb matches.csv [--save ratings.json] [--minimum-race N] [--half-life DAYS]" if csv_paths.empty?
+abort "--half-life needs a positive number of days" if ARGV.include?('--half-life') && !half_life&.positive?
 csv_paths.each { |p| abort "File not found: #{p}" unless File.exist?(p) }
 
 if min_race
@@ -63,6 +67,11 @@ csv_paths.each do |csv_path|
     player_b = resolve(row['player_b']&.strip, alias_map)
     score_a  = row['score_a']&.strip&.to_i
     score_b  = row['score_b']&.strip&.to_i
+    played_on = begin
+      Date.iso8601(row['date'].to_s.strip)
+    rescue Date::Error
+      nil
+    end
 
     unless player_a && player_b && row['score_a'] && row['score_b']
       warn "Skipping incomplete row: #{row.to_h}"
@@ -90,14 +99,23 @@ csv_paths.each do |csv_path|
     b_id   = player_ids[player_b]
     frames = [a_id] * score_a + [b_id] * score_b
 
-    engine.record_match(a_id, b_id, frames)
+    engine.record_match(a_id, b_id, frames, played_on: played_on)
     rows_loaded += 1
   end
 end
 
 abort "No valid match rows found in #{csv_paths.join(', ')}" if rows_loaded == 0
 
-engine.recompute_ratings(compute_uncertainty: !fast_mode)
+begin
+  engine.recompute_ratings(compute_uncertainty: !fast_mode, half_life_days: half_life)
+rescue ArgumentError => e
+  abort e.message
+end
+
+if half_life
+  latest = engine.matches.map(&:played_on).max
+  puts "Time decay: half-life #{half_life.round(1)} days, measured back from #{latest.iso8601}"
+end
 
 puts "=== Ratings (#{rows_loaded} matches, #{engine.players.size} players) ==="
 engine.print_ratings

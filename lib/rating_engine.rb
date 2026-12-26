@@ -31,7 +31,8 @@ class RatingEngine
   # ---------------------------------------------------------------- matches
 
   # frames: array of winner_ids, one per frame.
-  def record_match(player_a_id, player_b_id, frames)
+  # played_on: the Date the match was played; needed for time decay.
+  def record_match(player_a_id, player_b_id, frames, played_on: nil)
     raise ArgumentError, "A match must have at least one frame" if frames.empty?
     unless @players.key?(player_a_id) && @players.key?(player_b_id)
       raise KeyError, "Both players must be added via add_player first"
@@ -45,15 +46,20 @@ class RatingEngine
 
     match_id   = IdCounters.next_match_id
     frame_objs = frames.map { |winner_id| Frame.new(winner_id) }
-    @matches << Match.new(id: match_id, player_a_id: player_a_id, player_b_id: player_b_id, frames: frame_objs)
+    @matches << Match.new(id: match_id, player_a_id: player_a_id, player_b_id: player_b_id,
+                          frames: frame_objs, played_on: played_on)
     match_id
   end
 
   # ---------------------------------------------------------------- rating
 
-  def recompute_ratings(ridge_lambda: 1.0, compute_uncertainty: true)
+  # half_life_days: when set, each match's frames are weighted by
+  # 0.5 ** (age / half_life_days), where age is measured in days back from the
+  # most recent match. A match half_life_days old counts half as much as one
+  # played on the latest date. nil weights every match equally.
+  def recompute_ratings(ridge_lambda: 1.0, compute_uncertainty: true, half_life_days: nil)
     result = BradleyTerry.fit_ratings(
-      all_frame_rows,
+      all_frame_rows(half_life_days),
       baseline:             @baseline,
       scale:                @scale,
       ridge_lambda:         ridge_lambda,
@@ -138,8 +144,10 @@ class RatingEngine
 
     data[:matches].each do |md|
       frames = md[:frames].map { |f| Frame.new(f[:winner_id]) }
+      played_on = md[:played_on] && Date.iso8601(md[:played_on])
       engine.matches << Match.new(
-        id: md[:id], player_a_id: md[:player_a_id], player_b_id: md[:player_b_id], frames: frames
+        id: md[:id], player_a_id: md[:player_a_id], player_b_id: md[:player_b_id], frames: frames,
+        played_on: played_on
       )
     end
 
@@ -151,9 +159,23 @@ class RatingEngine
 
   private
 
-  def all_frame_rows
+  # One [player_a_id, player_b_id, winner_id, weight] row per frame.
+  def all_frame_rows(half_life_days = nil)
+    weight_of = match_weights(half_life_days)
     @matches.flat_map do |match|
-      match.frames.map { |f| [match.player_a_id, match.player_b_id, f.winner_id] }
+      weight = weight_of[match.id]
+      match.frames.map { |f| [match.player_a_id, match.player_b_id, f.winner_id, weight] }
     end
+  end
+
+  def match_weights(half_life_days)
+    return Hash.new(1.0) if half_life_days.nil?
+    raise ArgumentError, "half_life_days must be positive" unless half_life_days.positive?
+
+    undated = @matches.count { |m| m.played_on.nil? }
+    raise ArgumentError, "Time decay needs a date for every match (#{undated} have none)" if undated.positive?
+
+    latest = @matches.map(&:played_on).max
+    @matches.to_h { |m| [m.id, 0.5**((latest - m.played_on).to_f / half_life_days)] }
   end
 end

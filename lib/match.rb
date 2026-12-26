@@ -1,14 +1,16 @@
+require 'date'
 require_relative 'frame'
 
 class Match
-  attr_reader :id, :player_a_id, :player_b_id, :frames, :played_at
+  attr_reader :id, :player_a_id, :player_b_id, :frames, :played_on
 
-  def initialize(id:, player_a_id:, player_b_id:, frames:)
+  # played_on: the Date the match was played, or nil if unknown.
+  def initialize(id:, player_a_id:, player_b_id:, frames:, played_on: nil)
     @id = id
     @player_a_id = player_a_id
     @player_b_id = player_b_id
     @frames = frames
-    @played_at = Time.now.to_f
+    @played_on = played_on
   end
 
   def frame_wins(player_id)
@@ -27,6 +29,7 @@ class Match
       id: @id,
       player_a_id: @player_a_id,
       player_b_id: @player_b_id,
+      played_on: @played_on&.iso8601,
       frames: @frames.map { |f| { winner_id: f.winner_id } },
       winner_id: winner_id
     }
