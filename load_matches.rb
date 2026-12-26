@@ -9,6 +9,7 @@
 require 'bundler/setup'
 require 'csv'
 require_relative 'lib/rating_engine'
+require_relative 'lib/aliases'
 
 save_path    = ARGV[ARGV.index('--save') + 1] if ARGV.include?('--save')
 fast_mode    = ARGV.include?('--fast')
@@ -50,30 +51,22 @@ end
 engine     = RatingEngine.new(baseline: 500.0)
 player_ids = {}  # name -> id
 
-# Load alias map (alias → canonical) from aliases.csv if present.
-# Add rows to that file to merge players whose names vary across competitions.
-aliases_path = File.join(__dir__, 'aliases.csv')
-alias_map = {}
-if File.exist?(aliases_path)
-  CSV.foreach(aliases_path, headers: true) do |row|
-    canonical = row['canonical']&.strip
-    aliased   = row['alias']&.strip
-    alias_map[aliased] = canonical if canonical && aliased
-  end
-  puts "Loaded #{alias_map.size} player aliases" unless alias_map.empty?
-end
-
-def resolve(name, alias_map)
-  alias_map[name] || name
+# Load aliases (alias → canonical) from aliases.csv if present. Rows with an
+# event apply only to that event's file (see lib/aliases.rb).
+aliases = Aliases.load(File.join(__dir__, 'aliases.csv'))
+unless aliases.empty?
+  detail = aliases.event_count.positive? ? " (#{aliases.event_count} for single events)" : ''
+  puts "Loaded #{aliases.size} player aliases#{detail}"
 end
 
 rows_loaded = 0
 skipped     = 0
 
 csv_paths.each do |csv_path|
+  event = File.basename(csv_path, '.csv')
   CSV.foreach(csv_path, headers: true) do |row|
-    player_a = resolve(row['player_a']&.strip, alias_map)
-    player_b = resolve(row['player_b']&.strip, alias_map)
+    player_a = aliases.resolve(row['player_a']&.strip, event)
+    player_b = aliases.resolve(row['player_b']&.strip, event)
     score_a  = row['score_a']&.strip&.to_i
     score_b  = row['score_b']&.strip&.to_i
     played_on = begin
