@@ -1,6 +1,9 @@
 alice:
   first_name: Alice
   last_name: Smith
+  rating: 1612.5
+  rating_deviation: 48.25
+  games_played: 37
 
 bob:
   first_name: Bob

@@ -2,7 +2,15 @@ module Api
   module V1
     class PlayersController < BaseController
       def index
-        players = Player.order(:last_name, :first_name).map { |player| { id: player.id, name: player.name } }
+        players = Player.order(:last_name, :first_name).map do |player|
+          { 
+            id: player.id, 
+            name: player.name,
+            rating: player.rating,
+            rating_deviation: player.rating_deviation,
+            games_played: player.games_played   
+          }
+        end
         render json: players
       end
 
@@ -31,6 +39,9 @@ module Api
         render json: {
           id: player.id,
           name: player.name,
+          rating: player.rating,
+          rating_deviation: player.rating_deviation,
+          games_played: player.games_played,
           rank: ranking&.fetch(:rank),
           total_points: ranking&.fetch(:total),
           placings: placings
