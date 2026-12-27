@@ -22,18 +22,15 @@ require 'json'
 require 'set'
 
 SCRIPT_DIR  = __dir__
-RESULTS_DIR = File.join(SCRIPT_DIR, 'results')
+RESULTS_DIR = File.join(SCRIPT_DIR, 'results', 'ranking')
 DEFAULT_URL_FILE = File.join(SCRIPT_DIR, 'urls-grand-slams.csv')
 FileUtils.mkdir_p(RESULTS_DIR)
 
-ALIASES_FILE = File.join(SCRIPT_DIR, 'aliases.csv')
-ALIASES = if File.exist?(ALIASES_FILE)
-  CSV.read(ALIASES_FILE, headers: true).each_with_object({}) do |row, h|
-    h[row['alias']] = row['canonical']
-  end
-else
-  {}
-end
+require_relative 'lib/aliases'
+
+# Global aliases are applied as names are scraped; aliases for a single event
+# (see lib/aliases.rb) are applied when that event's output file is written.
+ALIASES = Aliases.load(File.join(SCRIPT_DIR, 'aliases.csv'))
 
 USAGE = "Usage: ruby scrape_grand_slams.rb [--file <urls.csv>]\n" \
         "       ruby scrape_grand_slams.rb <url> [output.csv]\n" \
@@ -70,8 +67,8 @@ end
 PLACEHOLDER_NAMES = %w[BYE TBD].to_set
 
 def clean_name(name)
-  name = name.gsub(/\s*\([A-Z]{2,3}\)\s*$/, '')
-  ALIASES.fetch(name, name)
+  name = name.gsub(/\s*\([A-Z]{0,3}\)\s*$/, '')
+  ALIASES.resolve(name)
 end
 
 # Parses the bracket feeds from the embedded dataDraws JSON blob.
@@ -262,16 +259,12 @@ def placings_from_double_elim(matches, html, feeds_winner)
 
   placings = []
 
-  # Finals: winner = 1st, loser = 2nd from the terminal finals match.
+  # Finals: the finals section is itself a single-elimination bracket (often
+  # seeded with survivors of the main/repechage stage, and sometimes larger
+  # than a single match), so trace it the same way a standalone knockout
+  # bracket would be rather than assuming only one terminal match exists.
   finals_matches = matches.select { |code, _| finals_codes.include?(code) }
-  terminal_finals = finals_matches.select { |code, _|
-    w = feeds_winner[code]
-    w.nil? || !finals_matches.key?(w)
-  }
-  terminal_finals.each_value do |m|
-    placings << [1, m[:winner]] if m[:winner] && !PLACEHOLDER_NAMES.include?(m[:winner])
-    placings << [2, m[:loser]]  if m[:loser]  && !PLACEHOLDER_NAMES.include?(m[:loser])
-  end
+  placings.concat(placings_from_matches(finals_matches, feeds_winner: feeds_winner))
 
   # Repechage: group matches by draw_id.
   rep_by_draw = Hash.new { |h, k| h[k] = [] }
@@ -535,9 +528,10 @@ end
 urls_by_output.each do |output, urls|
   puts "\n#{output}"
 
+  event = File.basename(output, '.csv')
   combined = urls.flat_map do |url|
     puts "  Fetching: #{url}"
-    scrape_placings(url)
+    scrape_placings(url).map { |pos, player| [pos, ALIASES.resolve_for_event(player, event)] }
   end
 
   if combined.empty?

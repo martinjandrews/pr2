@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_07_15_120001) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_26_130000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
 
@@ -40,6 +40,9 @@ ActiveRecord::Schema[7.2].define(version: 2026_07_15_120001) do
     t.string "last_name"
     t.datetime "created_at", precision: nil, null: false
     t.datetime "updated_at", precision: nil, null: false
+    t.float "rating"
+    t.float "rating_deviation"
+    t.integer "games_played", default: 0, null: false
   end
 
   create_table "tournaments", force: :cascade do |t|
