@@ -5,6 +5,7 @@ Rails.application.routes.draw do
       resources :tournaments, only: [:index, :show]
       resources :editions, only: [:index, :show]
       get 'rankings', to: 'rankings#index'
+      get 'predictions', to: 'predictions#show'
     end
   end
 

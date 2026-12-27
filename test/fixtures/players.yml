@@ -12,6 +12,9 @@ bob:
 carol:
   first_name: Carol
   last_name: Brown
+  rating: 1512.5
+  rating_deviation: 20.0
+  games_played: 150
 
 dave:
   first_name: Dave
